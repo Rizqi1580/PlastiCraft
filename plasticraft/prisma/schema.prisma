@@ -37,10 +37,10 @@ model Creation {
   categoryBahanId  Int
   gambar           String
   judul            String
-  deskripsi        String
+  deskripsi        String   @db.Text
   type             CreationType @default(KARYA)
-  alatBahan        String?
-  langkah          String?
+  alatBahan        String?  @db.Text
+  langkah          String?  @db.Text
   video            String?
   tanggal          DateTime @default(now())
 
