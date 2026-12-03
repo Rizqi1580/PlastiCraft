@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Edit, Grid, Heart, Bookmark, Share, Loader2, LogOut, AlertTriangle } from 'lucide-react';
 import BottomNavbar from '@/app/components/BottomNavbar';
+import { uploadToBlob } from '@/lib/uploadFile';
 
 interface UserProfile {
   id: number;
@@ -58,16 +59,13 @@ const EditProfileModal = ({ user, onClose, onUpdateSuccess }: { user: UserProfil
 
   const handleSave = async () => {
     setIsSaving(true);
-    const formData = new FormData();
-    formData.append('name', editedName);
-    formData.append('email', editedEmail);
-    if (selectedFile) {
-      formData.append('foto', selectedFile);
-    }
     try {
+      // Unggah foto baru (jika ada) langsung dari browser ke Vercel Blob
+      const fotoUrl = selectedFile ? await uploadToBlob(selectedFile, 'images') : undefined;
       const response = await fetch('/api/profil/update', {
         method: 'PUT',
-        body: formData,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: editedName, email: editedEmail, fotoUrl }),
       });
       if (!response.ok) throw new Error('Gagal menyimpan profil');
       const updatedUser = await response.json();
@@ -93,7 +91,7 @@ const EditProfileModal = ({ user, onClose, onUpdateSuccess }: { user: UserProfil
             <div className="relative">
               <img src={previewUrl || `https://ui-avatars.com/api/?name=${editedName}`} alt="Profile" className="w-24 h-24 rounded-full object-cover border-4 border-[#3EB59D]" />
               <button onClick={() => fileInputRef.current?.click()} className="absolute bottom-0 right-0 bg-[#3EB59D] text-white p-2 rounded-full hover:bg-[#2a9d87] transition-colors cursor-pointer"><Edit size={14} /></button>
-              <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="image/*" className="hidden" />
+              <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" />
             </div>
           </div>
           <div>

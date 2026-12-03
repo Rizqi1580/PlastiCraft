@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import BottomNavbar from '@/app/components/BottomNavbar';
 import { CloudArrowUpIcon, XCircleIcon, PlusCircleIcon, VideoCameraIcon, CheckCircleIcon, InformationCircleIcon } from '@heroicons/react/24/outline';
 import { Loader2 } from 'lucide-react';
+import { uploadToBlob } from '@/lib/uploadFile';
 
 interface UserSession {
   id: number;
@@ -200,27 +201,34 @@ export default function BagikanPage() {
     }
     
     setIsSubmitting(true);
-    const formData = new FormData();
     const finalUploadType = user?.role === 'ADMIN' ? uploadType : 'karya';
-    formData.append('type', finalUploadType.toUpperCase());
-    formData.append('judul', title);
-    formData.append('categoryBahanId', categoryBahan);
-    formData.append('categoryProdukId', categoryProduk);
-    formData.append('deskripsi', description);
-    formData.append('gambar', imageFile);
-
-    if (finalUploadType === 'tutorial') {
-        formData.append('alatBahan', JSON.stringify(alatBahan.filter(item => item.trim() !== '')));
-        formData.append('langkah', JSON.stringify(steps.filter(item => item.trim() !== '')));
-        if (videoFile) {
-            formData.append('video', videoFile);
-        }
-    }
 
     try {
+        // 1. Unggah file langsung dari browser ke Vercel Blob
+        const gambarUrl = await uploadToBlob(imageFile, 'images');
+        const videoUrl = finalUploadType === 'tutorial' && videoFile
+            ? await uploadToBlob(videoFile, 'videos')
+            : undefined;
+
+        // 2. Simpan data kreasi beserta URL file-nya
+        const payload: Record<string, string | undefined> = {
+            type: finalUploadType.toUpperCase(),
+            judul: title,
+            categoryBahanId: categoryBahan,
+            categoryProdukId: categoryProduk,
+            deskripsi: description,
+            gambarUrl,
+            videoUrl,
+        };
+        if (finalUploadType === 'tutorial') {
+            payload.alatBahan = JSON.stringify(alatBahan.filter(item => item.trim() !== ''));
+            payload.langkah = JSON.stringify(steps.filter(item => item.trim() !== ''));
+        }
+
         const response = await fetch('/api/creation/upload', {
             method: 'POST',
-            body: formData,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
         });
 
         if (!response.ok) {
@@ -264,7 +272,7 @@ export default function BagikanPage() {
           <label htmlFor="image-upload" className="cursor-pointer flex flex-col items-center justify-center p-4">
             <CloudArrowUpIcon className="h-12 w-12 text-[#1B8380] mx-auto mb-2" />
             <p className="text-gray-700 font-semibold text-lg">Upload Foto Hasil Karya</p>
-            <input id="image-upload" name="image-upload" type="file" accept="image/*" className="sr-only" onChange={handleImageChange} required={uploadType === 'karya'}/>
+            <input id="image-upload" name="image-upload" type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={handleImageChange} required={uploadType === 'karya'}/>
           </label>
         ) : (
           <div className="relative">
@@ -305,7 +313,7 @@ export default function BagikanPage() {
           <label htmlFor="image-upload-2" className="cursor-pointer flex flex-col items-center justify-center p-4">
             <CloudArrowUpIcon className="h-12 w-12 text-[#1B8380] mx-auto mb-2" />
             <p className="text-gray-700 font-semibold text-lg">Upload Foto Hasil Tutorial</p>
-            <input id="image-upload-2" type="file" accept="image/*" className="sr-only" onChange={handleImageChange} required={uploadType === 'tutorial'}/>
+            <input id="image-upload-2" type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={handleImageChange} required={uploadType === 'tutorial'}/>
           </label>
         ) : (
           <div className="relative">
@@ -363,7 +371,7 @@ export default function BagikanPage() {
             <VideoCameraIcon className="h-12 w-12 text-[#1B8380] mx-auto mb-2" />
             <p className="text-gray-700 font-semibold text-lg">Upload Video Tutorial</p>
             <p className="text-sm text-gray-500">(Opsional)</p>
-            <input id="video-upload" name="video-upload" type="file" accept="video/*" className="sr-only" onChange={handleVideoChange} />
+            <input id="video-upload" name="video-upload" type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" onChange={handleVideoChange} />
           </label>
         ) : (
           <div className="relative">

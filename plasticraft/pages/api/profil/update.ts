@@ -1,85 +1,71 @@
-
 import type { NextApiRequest, NextApiResponse } from 'next';
 import prisma from '@/lib/prisma';
-import formidable from 'formidable';
-import fs from 'fs';
-import path from 'path';
-import { getSession } from '../../../lib/session';
+import { getSession } from '@/lib/session';
+import { isBlobUrl } from '@/lib/blob';
 
-export const config = {
-  api: {
-    bodyParser: false,
-  },
-};
+// Foto profil sudah diunggah browser langsung ke Vercel Blob
+// (lihat /api/blob/upload). Endpoint ini menerima JSON: { name, email, fotoUrl }.
 
-const saveFileLocally = async (file: formidable.File): Promise<string> => {
-  const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
-  if (!fs.existsSync(uploadsDir)) {
-    fs.mkdirSync(uploadsDir, { recursive: true });
-  }
-  const newFilePath = path.join(uploadsDir, file.newFilename);
-  fs.renameSync(file.filepath, newFilePath);
-  return `/uploads/${file.newFilename}`;
-};
+interface UpdateBody {
+  name?: string;
+  email?: string;
+  fotoUrl?: string;
+}
 
 export default async function handler(
-  req: NextApiRequest,
-  res: NextApiResponse
+  req: NextApiRequest,
+  res: NextApiResponse
 ) {
-  if (req.method !== 'PUT') {
-    return res.status(405).json({ message: 'Method not allowed' });
-  }
+  if (req.method !== 'PUT') {
+    return res.status(405).json({ message: 'Method not allowed' });
+  }
 
-  try {
+  try {
     const session = await getSession(req);
     if (!session?.id) {
-        return res.status(401).json({ error: 'Unauthorized' });
+      return res.status(401).json({ error: 'Unauthorized' });
     }
 
     const loggedInUserId = session.id;
+    const { name, email, fotoUrl } = (req.body ?? {}) as UpdateBody;
 
-    const form = formidable({});
-    const [fields, files] = await form.parse(req);
-    
-    const name = Array.isArray(fields.name) ? fields.name[0] : fields.name;
-    const email = Array.isArray(fields.email) ? fields.email[0] : fields.email;
+    const updateData: { name?: string; email?: string; foto?: string } = {};
+    if (name) updateData.name = name;
+    if (email) updateData.email = email;
 
-    const updateData: { name?: string; email?: string; foto?: string } = {};
-    if (name) updateData.name = name;
-    if (email) updateData.email = email;
+    if (fotoUrl) {
+      if (!isBlobUrl(fotoUrl)) {
+        return res.status(400).json({ message: 'URL foto tidak valid.' });
+      }
+      updateData.foto = fotoUrl;
+    }
 
-    if (files.foto) {
-      const photoFile = Array.isArray(files.foto) ? files.foto[0] : files.foto;
-      const localPath = await saveFileLocally(photoFile);
-      updateData.foto = localPath;
-    }
+    await prisma.user.update({
+      where: { id: loggedInUserId },
+      data: updateData,
+    });
 
-    await prisma.user.update({
-      where: { id: loggedInUserId },
-      data: updateData,
-    });
-    
-    const updatedFullUser = await prisma.user.findUnique({
-      where: { id: loggedInUserId },
-      include: {
-        _count: {
-          select: {
-            creations: true,
-            bookmarks: true,
-          },
-        },
-      },
-    });
+    const updatedFullUser = await prisma.user.findUnique({
+      where: { id: loggedInUserId },
+      include: {
+        _count: {
+          select: {
+            creations: true,
+            bookmarks: true,
+          },
+        },
+      },
+    });
 
-    if (!updatedFullUser) {
-        return res.status(404).json({ message: "Gagal mengambil data setelah update."});
-    }
+    if (!updatedFullUser) {
+      return res.status(404).json({ message: 'Gagal mengambil data setelah update.' });
+    }
 
-    const { password, ...result } = updatedFullUser;
-    res.status(200).json(result);
-
-  } catch (error) {
-    console.error('API Update Error:', error);
-    res.status(500).json({ message: 'Internal Server Error' });
-  }
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { password, ...result } = updatedFullUser;
+    res.status(200).json(result);
+  } catch (error) {
+    console.error('API Update Error:', error);
+    res.status(500).json({ message: 'Internal Server Error' });
+  }
 }
