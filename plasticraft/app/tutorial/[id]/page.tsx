@@ -34,13 +34,14 @@ function parseContentString(text: string | null | undefined): string[] {
 
 
 interface TutorialDetailPageProps {
-  params: {
+  params: Promise<{
     id: string;
-  };
+  }>;
 }
 
 export default async function TutorialDetailPage({ params }: TutorialDetailPageProps) {
-  const tutorialId = parseInt(params.id, 10);
+  const { id } = await params;
+  const tutorialId = parseInt(id, 10);
 
   if (isNaN(tutorialId)) {
     return (
