@@ -61,19 +61,29 @@ const EditProfileModal = ({ user, onClose, onUpdateSuccess }: { user: UserProfil
     setIsSaving(true);
     try {
       // Unggah foto baru (jika ada) langsung dari browser ke Vercel Blob
-      const fotoUrl = selectedFile ? await uploadToBlob(selectedFile, 'images') : undefined;
+      let fotoUrl: string | undefined;
+      if (selectedFile) {
+        try {
+          fotoUrl = await uploadToBlob(selectedFile, 'images');
+        } catch (err) {
+          throw new Error(`Upload foto gagal: ${(err as Error).message}`);
+        }
+      }
       const response = await fetch('/api/profil/update', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: editedName, email: editedEmail, fotoUrl }),
       });
-      if (!response.ok) throw new Error('Gagal menyimpan profil');
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(`Simpan profil gagal (${response.status}): ${data.message || data.error || response.statusText}`);
+      }
       const updatedUser = await response.json();
       onUpdateSuccess(updatedUser);
       onClose();
     } catch (error) {
       console.error(error);
-      alert('Terjadi kesalahan saat menyimpan.');
+      alert(`Terjadi kesalahan saat menyimpan.\n\n${(error as Error).message}`);
     } finally {
       setIsSaving(false);
     }

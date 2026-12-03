@@ -66,6 +66,9 @@ export default async function handler(
     res.status(200).json(result);
   } catch (error) {
     console.error('API Update Error:', error);
+    if ((error as { code?: string }).code === 'P2002') {
+      return res.status(409).json({ message: 'Email sudah dipakai akun lain.' });
+    }
     res.status(500).json({ message: 'Internal Server Error' });
   }
 }
